@@ -83,7 +83,7 @@ async function http(url, asText = false) {
 const GQL = `query {
   user(login: "${USER}") {
     followers { totalCount } following { totalCount }
-    bio websiteUrl
+    bio websiteUrl avatarUrl
     pullRequests(states: MERGED) { totalCount }
     repositoryDiscussionComments(onlyAnswers: true) { totalCount }
     sponsoring { totalCount }
@@ -197,15 +197,15 @@ const inEcosystem = ecosystem === null ? null
   : niche.filter((n) => ecosystem.includes(`/${USER}/${n}`)).length;
 
 const goals = [
-  { id: 'pin-kdp', label: 'Fissa claude-kdp-agents tra i pin', done: pinned ? +pinned.includes('claude-kdp-agents') : null, of: 1 },
-  { id: 'pin-rfc', label: 'Fissa fastify-rfc9457 tra i pin', done: pinned ? +pinned.includes('fastify-rfc9457') : null, of: 1 },
+  { id: 'pin-kdp', label: 'Fissa claude-kdp-agents', done: pinned ? +pinned.includes('claude-kdp-agents') : null, of: 1 },
+  { id: 'pin-rfc', label: 'Fissa fastify-rfc9457', done: pinned ? +pinned.includes('fastify-rfc9457') : null, of: 1 },
   // Solo la riga sul cliente: la sezione "Trading & MQL5" del README e un'altra cosa
-  { id: 'trading', label: 'Togli la riga sul cliente di trading dal profilo', done: profileReadme === null ? null : +!/trading system for a private trader/i.test(profileReadme), of: 1 },
-  { id: 'publish', label: 'Pubblica tutti i plugin con trusted publishing', done: countIf((r) => /npm stage publish/.test(texts[r].workflows || '')), of: totalPlugins },
-  { id: 'dependabot', label: 'Attiva Dependabot sui plugin', done: countIf((r) => texts[r].dependabot), of: totalPlugins },
-  { id: 'options', label: 'Documenta le opzioni nei README', done: countIf((r) => /^#{1,3}\s.*(options|opzioni|api)\b/im.test(texts[r].readme || '')), of: totalPlugins },
-  { id: 'ecosystem', label: "Entra nell'elenco ufficiale Fastify", done: inEcosystem, of: niche.length },
-  { id: 'env-ci', label: 'Fai tornare verde la CI di env-checkup', done: envRun === null ? null : +(envRun === 'success'), of: 1 },
+  { id: 'trading', label: 'Togli la riga sul trading', done: profileReadme === null ? null : +!/trading system for a private trader/i.test(profileReadme), of: 1 },
+  { id: 'publish', label: 'Trusted publishing', done: countIf((r) => /npm stage publish/.test(texts[r].workflows || '')), of: totalPlugins },
+  { id: 'dependabot', label: 'Dependabot', done: countIf((r) => texts[r].dependabot), of: totalPlugins },
+  { id: 'options', label: 'Opzioni nei README', done: countIf((r) => /^#{1,3}\s.*(options|opzioni|api)\b/im.test(texts[r].readme || '')), of: totalPlugins },
+  { id: 'ecosystem', label: 'Elenco ufficiale Fastify', done: inEcosystem, of: niche.length },
+  { id: 'env-ci', label: 'CI verde su env-checkup', done: envRun === null ? null : +(envRun === 'success'), of: 1 },
 ];
 
 // ---------- Storico: si fonde per giorno, il valore piu recente vince
@@ -251,6 +251,7 @@ const out = {
     followers: profile.followers.totalCount,
     bio: profile.bio,
     website: profile.websiteUrl,
+    avatar: profile.avatarUrl,
     pinned,
     mergedPRs: profile.pullRequests.totalCount,
     acceptedAnswers: profile.repositoryDiscussionComments.totalCount,
