@@ -240,8 +240,18 @@ const calendar = profile
   ? profile.contributionsCollection.contributionCalendar.weeks
       .map((w) => w.contributionDays.map((d) => [d.date, d.contributionCount]))
   : null;
+// Il giorno record pesa spesso piu di tutto il resto: si dice da dove viene
+const peak = calendar ? calendar.flat().reduce((m, d) => (d[1] > m[1] ? d : m), ['', 0]) : null;
+const peakRepo = peak?.[1] ? await attempt('giorno record', async () => {
+  const d = await graphql(`query { user(login: "${USER}") { contributionsCollection(from: "${peak[0]}T00:00:00Z", to: "${peak[0]}T23:59:59Z") {
+    commitContributionsByRepository(maxRepositories: 1) { repository { name createdAt } contributions { totalCount } } } } }`);
+  const top = d.user.contributionsCollection.commitContributionsByRepository[0];
+  return top ? { name: top.repository.name, commits: top.contributions.totalCount, created: top.repository.createdAt.slice(0, 10) } : null;
+}) : null;
+
 const out = {
   generatedAt: new Date().toISOString(),
+  peak: peak?.[1] ? { day: peak[0], count: peak[1], repo: peakRepo } : null,
   user: USER,
   baselineDay: cfg.baselineDay,
   expectedPackages: cfg.packages.length,

@@ -3,56 +3,130 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>gh-app status</title>
+<title>Profile Telemetry</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root { --bg: #000; --ink: #D4D4D4; --dim: #8A8A8A; --faint: #3A3A3A; --ok: #5FD787; --warn: #E5C07B; }
+:root {
+  --bg: #05080F; --panel: #080D18; --line: #1D2A40; --ink: #E6ECF5; --dim: #8496AE;
+  --amber: #F5B041; --violet: #A78BFA; --teal: #2DD4BF; --pink: #F0357F;
+}
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); }
-body {
-  color: var(--ink);
-  font: 400 clamp(12.5px, min(1.02vw, 1.95vh), 20px)/1.4 "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
-  font-variant-ligatures: none;
-}
-main { width: 106ch; max-width: 100%; margin: 0 auto; padding: 2.2em 0 1.5em; }
-pre { font: inherit; margin: 0; white-space: pre; }
+body { color: var(--ink); font: 400 11.5px/1.35 "JetBrains Mono", "Cascadia Mono", Consolas, monospace; font-variant-ligatures: none; }
 a { color: inherit; text-decoration: none; }
 a:hover { text-decoration: underline; }
-:focus-visible { outline: 1px solid var(--ok); outline-offset: 1px; }
+:focus-visible { outline: 1px solid var(--amber); outline-offset: 1px; }
+.up { text-transform: uppercase; letter-spacing: .06em; }
+.d { color: var(--dim); } .a { color: var(--amber); } .v { color: var(--violet); } .t { color: var(--teal); } .p { color: var(--pink); }
 
-.d { color: var(--dim); } .f { color: var(--faint); } .g { color: var(--ok); } .w { color: var(--warn); } .b { font-weight: 700; color: #fff; }
-.top { display: flex; justify-content: space-between; gap: 2ch; }
-section, .cols { margin-top: 1.4em; }
-.cols { display: grid; grid-template-columns: 52ch 52ch; column-gap: 2ch; }
-.cols > div > pre + pre { margin-top: 1.4em; }
-.cal { line-height: 1; margin-top: .4em; }
-.spark [data-tip] { cursor: default; }
-details { margin-top: 1.4em; }
-summary { cursor: pointer; list-style: none; color: var(--dim); }
-summary::-webkit-details-marker { display: none; }
-summary:hover { color: var(--ink); }
-details pre { margin-top: 1.4em; white-space: pre-wrap; }
-.cursor { display: inline-block; width: 1ch; height: 1.1em; vertical-align: -.2em; background: var(--ink); }
-@media (prefers-reduced-motion: no-preference) {
-  .cursor { animation: blink 1.1s steps(1) infinite; }
-  @keyframes blink { 50% { opacity: 0; } }
+main { height: 100vh; min-height: 660px; display: grid; gap: 6px; padding: 8px 12px; grid-template-rows: auto auto auto minmax(0, 1fr) clamp(172px, 26vh, 270px); }
+.bar-top { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.title { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; font-weight: 700; font-size: clamp(15px, 2.3vh, 20px); letter-spacing: .03em; }
+.title small { font-weight: 400; font-size: 11px; color: var(--dim); letter-spacing: .06em; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 5px 8px; border: 1px solid var(--line); padding: 6px 8px; background: var(--panel); }
+.chip { border: 1px solid; padding: 1px 8px; font: inherit; background: none; color: var(--ink); }
+.chip.ok { border-color: #1F6F66; background: rgba(45,212,191,.07); }
+.chip.ko { border-color: var(--pink); color: var(--pink); }
+.chip.btn { border-color: var(--amber); color: var(--amber); cursor: pointer; margin-left: auto; }
+.chip.btn:hover { background: rgba(245,176,65,.14); }
+.strip { display: flex; justify-content: space-between; gap: 16px; color: var(--dim); flex-wrap: wrap; }
+
+.mid { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 31vw, 480px); gap: 6px; min-height: 0; }
+.panel { border: 1px solid var(--line); background: var(--panel); padding: 6px 9px; min-height: 0; min-width: 0; overflow: hidden; position: relative; }
+.panel h2 { font: 400 11px "JetBrains Mono", monospace; text-transform: uppercase; letter-spacing: .07em; color: var(--dim); margin: 0 0 4px; display: flex; justify-content: space-between; gap: 10px; }
+.panel h2 b { font-weight: 500; }
+
+.stage { padding: 0; }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.stage canvas.gl { cursor: grab; touch-action: pan-y; }
+.stage canvas.gl:active { cursor: grabbing; }
+.month { position: absolute; left: 0; top: 0; pointer-events: none; color: var(--dim); font-size: 10.5px; will-change: transform; }
+.hud { position: absolute; pointer-events: none; color: var(--dim); }
+.hud.tl { top: 7px; left: 9px; } .hud.tr { top: 7px; right: 9px; text-align: right; }
+.hud.bl { bottom: 8px; left: 9px; }
+.callout { border: 1px solid var(--amber); background: rgba(5,8,15,.86); padding: 4px 9px; color: var(--amber); }
+.callout span { display: block; color: var(--ink); }
+.legend { position: absolute; bottom: 8px; right: 9px; text-align: right; color: var(--dim); pointer-events: none; }
+.legend i { display: inline-block; width: 8px; height: 8px; margin: 0 4px 0 10px; }
+
+.side { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.side .panel { flex: 0 1 auto; }
+.side .grow { flex: 1 1 auto; }
+.read { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 18px; }
+.read div { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; }
+.read b { font-weight: 500; }
+.bars { display: flex; align-items: flex-end; height: clamp(38px, 7.6vh, 76px); border-bottom: 1px solid var(--line); }
+.bars span { flex: 1; height: 100%; display: flex; align-items: flex-end; padding: 0 1px; }
+.bars i { display: block; width: 100%; background: var(--amber); }
+.bars .rel i { background: var(--pink); width: 2px; margin: 0 auto; height: 100%; }
+.bars span:hover i, .bars span:focus-visible i { background: var(--ink); }
+.axis { display: flex; justify-content: space-between; color: var(--dim); }
+.hrow { display: grid; grid-template-columns: 21ch minmax(0, 1fr) 4ch; gap: 8px; align-items: center; }
+.hrow .n { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hrow .track { height: 5px; background: rgba(132,150,174,.14); }
+.hrow .track i { display: block; height: 100%; background: var(--teal); }
+.hrow .val { text-align: right; font-variant-numeric: tabular-nums; }
+.cyc { display: grid; grid-template-columns: minmax(0, 1fr) 62px 5ch; gap: 8px; align-items: center; }
+.cyc .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cyc .track { height: 6px; background: rgba(132,150,174,.16); }
+.cyc .track i { display: block; height: 100%; background: var(--ink); }
+.cyc .st { text-align: right; font-size: 10.5px; }
+
+.low { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.25fr) minmax(0, 1fr); gap: 6px; min-height: 0; }
+.slide { display: grid; grid-template-columns: 19ch minmax(0, 1fr) 10ch; gap: 8px; align-items: center; height: 19px; }
+.slide .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slide .rail { position: relative; height: 1px; background: var(--dim); }
+.slide .dot, .slide .goal { position: absolute; top: 50%; width: 9px; height: 9px; border-radius: 50%; transform: translate(-50%, -50%); }
+.slide .dot { background: var(--ink); }
+.slide .goal { right: -4px; left: auto; transform: translateY(-50%); border: 1px solid var(--ink); background: var(--panel); }
+.slide.has .name { color: var(--teal); }
+.slide .val { text-align: right; color: var(--dim); white-space: nowrap; }
+.stream, .donut { width: 100%; height: calc(100% - 20px); display: block; }
+
+dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--amber); width: min(760px, 100vw); max-width: 100vw; max-height: 92vh; padding: 12px 16px; font: inherit; }
+dialog::backdrop { background: rgba(2,4,10,.75); }
+dialog header { display: flex; justify-content: space-between; align-items: center; }
+dialog h3 { font: 500 12px "JetBrains Mono", monospace; color: var(--amber); text-transform: uppercase; letter-spacing: .07em; margin: 14px 0 4px; }
+table { border-collapse: collapse; width: 100%; }
+td, th { padding: 2px 0; text-align: left; font-weight: 400; border-bottom: 1px solid var(--line); }
+td + td, th + th { text-align: right; padding-left: 12px; font-variant-numeric: tabular-nums; }
+th { color: var(--dim); }
+dialog p { color: var(--dim); }
+#tip { position: fixed; z-index: 9; pointer-events: none; padding: 2px 8px; background: var(--ink); color: var(--bg); white-space: nowrap; display: none; }
+
+/* Schermi bassi: i pannelli laterali si stringono senza tagliare nulla */
+@media (min-width: 1001px) and (max-height: 800px) {
+  .side { gap: 4px; }
+  .side .panel { padding: 3px 9px; }
+  .panel h2 { margin-bottom: 2px; }
+  .bars { height: 30px; }
+  .repo .hrow:nth-of-type(n+4) { display: none; }
 }
-#tip { position: fixed; z-index: 5; pointer-events: none; padding: 0 1ch; background: var(--ink); color: #000; white-space: nowrap; display: none; }
-
-/* Stretto: una colonna e solo le ultime settimane del calendario */
-@media (max-width: 960px) {
-  body { font-size: 12.5px; }
-  main { width: auto; padding-inline: 16px; }
-  .cols { grid-template-columns: minmax(0, 1fr); row-gap: 1.4em; }
-  .old { display: none; }
-  .top { flex-direction: column; gap: 0; }
+@media (max-width: 1000px) {
+  main { height: auto; display: flex; flex-direction: column; }
+  .mid, .low { grid-template-columns: minmax(0, 1fr); }
+  .stage { flex: none; height: min(135vw, 640px); }
+  .hud.tr { display: none; }
+  .title > .d { display: none; }
+  .legend { left: 9px; right: 9px; text-align: left; bottom: 6px; }
+  .legend i:first-child { margin-left: 0; }
+  .hud.bl { bottom: 44px; right: 9px; }
+  .stream, .donut { height: 150px; }
+  .chip.btn { margin-left: 0; }
 }
 </style>
 </head>
 <body>
-<main id="app"><pre class="w">! nessun dato: esegui npm run collect, poi ricarica</pre></main>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"
+} }
+</script>
+<main id="app"><p class="p">NO DATA: esegui npm run collect, poi ricarica.</p></main>
 <div id="tip" role="status"></div>
 <script src="data/dashboard.js"></script>
 <script src="app.js"></script>

@@ -8,7 +8,9 @@ Riesumare il profilo GitHub di fracabu e misurarlo in una schermata sola: pubbli
 npm run collect
 ```
 
-Poi apri `index.html` nel browser. Non serve un server e non ci sono dipendenze: bastano Node e `gh` con il login fatto.
+Poi apri `index.html` nel browser. Non serve un server e non ci sono dipendenze da installare: bastano Node e `gh` con il login fatto.
+
+L'anello usa three.js dalla rete (WebGL). Ha un filo per ogni contributo reale: trascinalo per inclinarlo, passaci sopra per leggere il giorno. Senza rete o senza WebGL resta una versione 2D fissa con gli stessi dati.
 
 ## Da dove vengono i numeri
 
