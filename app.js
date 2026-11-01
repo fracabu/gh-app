@@ -1,18 +1,23 @@
-// Disegna la schermata da window.DASHBOARD. Una misura assente si mostra come
-// "non misurato", mai come 0.
+// Stampa la schermata da window.DASHBOARD come l'output di un comando.
+// Una misura assente si scrive "n/d", mai 0.
 const D = window.DASHBOARD;
 const app = document.getElementById('app');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const num = (n) => (n === null || n === undefined ? 'non misurato' : n.toLocaleString('it-IT'));
+const span = (cls, s) => `<span class="${cls}">${esc(s)}</span>`;
+const dim = (s) => span('d', s);
+const R = (s, n) => String(s).padEnd(n);
+const L = (s, n) => String(s).padStart(n);
+const val = (n) => (n === null || n === undefined ? 'n/d' : String(n));
 const dayLabel = (d, opts = { day: 'numeric', month: 'short' }) => new Date(`${d}T12:00:00Z`).toLocaleDateString('it-IT', opts);
-const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : 'nessun cambio');
+const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `-${-n}` : '=');
 const addDays = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
-const profileUrl = D ? `https://github.com/${encodeURIComponent(D.user)}` : '';
+const link = (url, text) => `<a href="${esc(url)}">${esc(text)}</a>`;
+const bar = (v, of, w) => { const n = Math.min(w, Math.round((v / of) * w)); return span('g', '█'.repeat(n)) + span('f', '░'.repeat(w - n)); };
 
 if (D) render();
 
-function downloadsByDay() {
+function downloads() {
   // Il giorno di una release e quello dopo sono mirror e scanner: si escludono per pacchetto.
   const byDay = new Map();
   const relDays = new Set();
@@ -39,7 +44,7 @@ function downloadsByDay() {
   const sum = (from, to) => days.filter((d) => d >= from && d <= to).reduce((s, d) => s + byDay.get(d).clean, 0);
   return {
     ok: Object.keys(D.npm || {}).length === D.expectedPackages,
-    missing: D.expectedPackages - Object.keys(D.npm || {}).length,
+    any: Object.keys(D.npm || {}).length > 0,
     perPkg: perPkg.sort((a, b) => b.total30 - a.total30),
     series: days.filter((d) => d >= cut30).map((d) => ({ day: d, ...byDay.get(d), rel: relDays.has(d) })),
     last14: sum(addDays(yesterday, -13), yesterday),
@@ -47,7 +52,7 @@ function downloadsByDay() {
   };
 }
 
-function trafficSummary() {
+function traffic() {
   const today = D.generatedAt.slice(0, 10);
   const from = addDays(today, -13);
   const prevFrom = addDays(today, -27);
@@ -74,7 +79,7 @@ function trafficSummary() {
   };
 }
 
-function verdict(dl) {
+function statusBlock(dl) {
   const snaps = D.history.snapshots;
   const base = snaps[D.baselineDay];
   const today = snaps[D.generatedAt.slice(0, 10)];
@@ -83,177 +88,149 @@ function verdict(dl) {
   const dS = diff('stars');
   const gained = (dF ?? 0) + (dS ?? 0);
   // Il giudizio vale solo con tutte le misure: su dati parziali si dice che sono parziali.
-  const title = dF === null || dS === null || !dl.ok ? 'Dati incompleti'
-    : gained < 5 && dl.last14 < 60 ? 'Ancora fermo' : gained < 25 ? 'Si muove' : 'In crescita';
-  const f = dF === null ? 'follower non misurati' : `${signed(dF)} follower`;
-  const s = dS === null ? 'stelle non misurate' : `${signed(dS)} ${Math.abs(dS) === 1 ? 'stella' : 'stelle'}`;
-  const since = base ? ` dal ${dayLabel(D.baselineDay, { day: 'numeric', month: 'long' })}` : '';
-  const dls = dl.ok ? `${dl.last14.toLocaleString('it-IT')} download fuori dalle release in 14 giorni` : 'Download non misurati';
-  return { title, line: `${f} e ${s}${since}. ${dls}.` };
+  const title = dF === null || dS === null || !dl.ok ? 'dati incompleti'
+    : gained < 5 && dl.last14 < 60 ? 'ancora fermo' : gained < 25 ? 'si muove' : 'in crescita';
+  const errs = D.errors.length ? `\n${span('w', `! ${D.errors.length === 1 ? '1 misura fallita' : `${D.errors.length} misure fallite`}: dettagli in --all`)}` : '';
+  return `<pre>${dim('stato  ')}${span('b', title)}${errs}</pre>`;
 }
 
-// ---------- Badge
-function badgeRail() {
-  if (!D.badges) return '<p class="warn pad">Badge non misurati: la pagina pubblica di GitHub non ha risposto. Ripeti la raccolta.</p>';
-  const P = D.profile;
-  const tiers = ['', 'bronzo', 'argento', 'oro'];
-  const step = (val, steps) => { const i = steps.findIndex((s) => val < s); return i < 0 ? null : { target: steps[i], tier: tiers[i] }; };
-  const stars = D.topRepos?.[0]?.stars ?? null;
-  // Soglie dalle guide della community: GitHub non le pubblica. Vedi README.
-  const defs = [
-    { name: 'Pull Shark', slug: 'pull-shark', val: P?.mergedPRs, steps: [2, 16, 128, 1024], unit: 'PR unite' },
-    { name: 'YOLO', slug: 'yolo', single: 'unire una PR senza revisione' },
-    { name: 'Quickdraw', slug: 'quickdraw', single: 'chiudere in 5 minuti' },
-    { name: 'Starstruck', slug: 'starstruck', val: stars, steps: [16], unit: `stelle su ${D.topRepos?.[0]?.name ?? ''}`, short: 'stelle' },
-    { name: 'Galaxy Brain', slug: 'galaxy-brain', val: P?.acceptedAnswers, steps: [2, 8, 16, 32], unit: 'risposte accettate', short: 'risposte' },
-    { name: 'Public Sponsor', slug: 'public-sponsor', val: P?.sponsoring, steps: [1], unit: 'progetti sponsorizzati', short: 'sponsor' },
-    { name: 'Pair Extraordinaire', slug: 'pair-extraordinaire', unmeasured: true, single: 'non misurabile da qui' },
-  ];
-  const cards = defs.map((b) => {
-    const owned = D.badges[b.name];
-    const img = owned ? owned.img : `assets/badges/${b.slug}.png`;
-    const measured = b.val !== undefined && b.val !== null;
-    const next = measured && b.steps ? step(b.val, b.steps) : null;
-    let status;
-    if (b.steps && !measured) status = 'non misurato';
-    else if (next) status = `${b.val} di ${next.target} ${b.short ?? 'PR'}${next.tier ? ` per il ${next.tier}` : ''}`;
-    else if (owned) status = 'ottenuto';
-    else status = b.single;
-    const ring = next ? `<circle class="t" cx="50" cy="50" r="48" pathLength="100"/><circle class="v" cx="50" cy="50" r="48" pathLength="100" style="--p:${Math.min(100, (b.val / next.target) * 100)}"/>` : '';
-    const title = next ? `${b.name}: ${b.val} di ${next.target} ${b.unit}` : `${b.name}: ${status}`;
-    return `<li><a class="badge${owned ? '' : ' locked'}" href="${profileUrl}?tab=achievements" title="${esc(title)}">
-      <span class="disc"><svg viewBox="0 0 100 100" aria-hidden="true">${ring}</svg><img src="${esc(img)}" alt=""></span>
-      <b>${esc(b.name)}</b><small>${esc(status)}</small></a></li>`;
-  }).join('');
-  return `<ul class="rail pad">${cards}</ul>`;
-}
-
-// ---------- Numeri
-function numbers(dl, tr) {
+function audience(tr) {
   const base = D.history.snapshots[D.baselineDay];
   const since = `dal ${dayLabel(D.baselineDay)}`;
   const followers = D.profile?.followers ?? null;
+  const stars = D.stars ?? null;
   const delta = (cur, b) => (cur === null || b == null ? '' : `${signed(cur - b)} ${since}`);
-  const visit = tr.canCompare ? `${signed(tr.total - tr.prev)} sui 14 giorni prima` : `confronto dal ${dayLabel(tr.compareFrom)}`;
   const reactions = D.articles ? D.articles.reduce((s, a) => s + a.reactions, 0) : null;
-  const cell = (val, label, note) => `<div class="${val === null ? 'long' : ''}"><dd>${num(val)}</dd><dt>${esc(label)}<span>${esc(note)}</span></dt></div>`;
-  return `<dl class="nums">
-    ${cell(followers, 'follower', delta(followers, base?.followers))}
-    ${cell(D.stars ?? null, 'stelle', delta(D.stars ?? null, base?.stars))}
-    ${cell(tr.total, `visite a ${tr.count} repo, 14 giorni`, visit)}
-    ${cell(reactions, 'reazioni su dev.to', D.articles ? `${D.articles.length} articoli` : '')}
-  </dl>`;
+  const visitNote = tr.canCompare ? `${signed(tr.total - tr.prev)} sui 14 gg prima` : `14 gg, confronto dal ${dayLabel(tr.compareFrom)}`;
+  const row = (k, v, note) => `  ${R(k, 10)}${span('b', L(val(v), 5))}  ${dim(note)}`;
+  return `<pre>pubblico
+${row('follower', followers, delta(followers, base?.followers))}
+${row('stelle', stars, delta(stars, base?.stars))}
+${row('visite', tr.total, visitNote)}
+${row('reazioni', reactions, D.articles ? `${D.articles.length} articoli dev.to` : '')}</pre>`;
 }
 
-// ---------- npm
-function chart(dl) {
-  if (dl.missing === D.expectedPackages) return '<section class="chart"><h2>Download npm</h2><p class="warn">Download non misurati: le API di npm non hanno risposto. Ripeti la raccolta.</p></section>';
+function badges() {
+  if (!D.badges) return `<pre>badge\n  ${span('w', '! n/d: la pagina di GitHub non ha risposto')}</pre>`;
+  const P = D.profile;
+  const tiers = ['', ' bronzo', ' argento', ' oro'];
+  const step = (v, steps) => { const i = steps.findIndex((s) => v < s); return i < 0 ? null : { target: steps[i], tier: tiers[i] }; };
+  // Soglie dalle guide della community: GitHub non le pubblica. Vedi README.
+  const defs = [
+    { name: 'pull shark', key: 'Pull Shark', v: P?.mergedPRs, steps: [2, 16, 128, 1024], unit: 'pr' },
+    { name: 'yolo', key: 'YOLO' },
+    { name: 'quickdraw', key: 'Quickdraw' },
+    { name: 'starstruck', key: 'Starstruck', v: D.topRepos?.[0]?.stars, steps: [16], unit: 'stelle' },
+    { name: 'galaxy brain', key: 'Galaxy Brain', v: P?.acceptedAnswers, steps: [2, 8, 16, 32], unit: 'risp.' },
+    { name: 'public sponsor', key: 'Public Sponsor', v: P?.sponsoring, steps: [1], unit: 'sponsor' },
+    { name: 'pair extraordinaire', key: 'Pair Extraordinaire', noMeasure: true },
+  ];
+  const owned = defs.filter((b) => D.badges[b.key]).length;
+  const rows = defs.map((b) => {
+    const has = Boolean(D.badges[b.key]);
+    const box = has ? span('g', '[x]') : dim('[ ]');
+    if (b.noMeasure && !has) return `  ${box} ${b.name} ${dim('non misurabile')}`;
+    if (!b.steps) return `  ${box} ${b.name}`;
+    if (b.v === undefined || b.v === null) return `  ${box} ${R(b.name, 18)}${dim('n/d')}`;
+    const next = step(b.v, b.steps);
+    if (!next) return `  ${box} ${b.name}`;
+    return `  ${box} ${R(b.name + next.tier, 18)}${bar(b.v, next.target, 12)} ${dim(`${b.v}/${next.target} ${b.unit}`)}`;
+  });
+  return `<pre>badge ${dim(`${owned} di ${defs.length}`)}\n${rows.join('\n')}</pre>`;
+}
+
+function npm(dl) {
+  if (!dl.any) return `<pre>npm\n  ${span('w', '! n/d: le API di npm non hanno risposto')}</pre>`;
   const s = dl.series;
   const max = Math.max(5, ...s.map((d) => d.clean));
-  const bars = s.map((d) => {
-    const tip = d.rel
-      ? `${dayLabel(d.day)}: release, ${d.raw} download totali, ${d.clean} fuori dai pacchetti rilasciati`
-      : `${dayLabel(d.day)}: ${d.clean} download`;
-    return `<div class="bar${d.rel ? ' rel' : ''}" tabindex="0" data-tip="${esc(tip)}" aria-label="${esc(tip)}"><i style="${d.rel ? '' : `height:${(d.clean / max) * 100}%`}"></i></div>`;
+  const levels = '▁▂▃▄▅▆▇█';
+  const spark = s.map((d) => {
+    const tip = d.rel ? `${dayLabel(d.day)}: release, ${d.raw} totali, ${d.clean} fuori dai pacchetti rilasciati` : `${dayLabel(d.day)}: ${d.clean} download`;
+    const ch = d.rel ? '│' : d.clean === 0 ? '.' : levels[Math.max(0, Math.ceil((d.clean / max) * 8) - 1)];
+    const cls = d.rel ? 'd' : d.clean === 0 ? 'f' : 'g';
+    return `<span class="${cls}" tabindex="0" data-tip="${esc(tip)}" aria-label="${esc(tip)}">${ch}</span>`;
   }).join('');
-  const head = dl.missing ? `${dl.missing} pacchetti non misurati` : `${dl.last14} in 14 giorni, ${signed(dl.last14 - dl.prev14)} sui 14 prima`;
-  return `<section class="chart"><h2>Download npm <small>${esc(head)}</small></h2>
-    <div class="bars" role="img" aria-label="Download giornalieri fuori dalle release, ultimi 30 giorni. Massimo ${max}.">${bars}</div>
-    <div class="axis"><span>${s.length ? esc(dayLabel(s[0].day)) : ''}</span><span>massimo ${max} al giorno</span><span>${s.length ? esc(dayLabel(s.at(-1).day)) : ''}</span></div>
-    <p class="key"><i class="a"></i>fuori dalle release<i class="b"></i>giorno di release, escluso</p></section>`;
+  const head = dl.ok ? `fuori release ${dl.last14} in 14 gg, ${signed(dl.last14 - dl.prev14)}` : `${D.expectedPackages - Object.keys(D.npm).length} pacchetti n/d`;
+  const from = s.length ? dayLabel(s[0].day) : '';
+  const to = s.length ? dayLabel(s.at(-1).day) : '';
+  const axis = `${from}${' '.repeat(Math.max(1, 30 - from.length - to.length))}${to}`;
+  return `<pre class="spark">npm ${dim(head)}
+  ${spark}  ${dim(`max ${max}/g`)}
+  ${dim(axis)}  ${dim('│ release')}</pre>`;
 }
 
-// ---------- Da fare
 function todo() {
-  const icon = {
-    ok: '<svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="7" fill="var(--ink)"/><path d="M3.8 7.2 6 9.4l4.2-4.6" fill="none" stroke="var(--bg)" stroke-width="1.8"/></svg>',
-    part: '<svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="none" stroke="var(--ink)" stroke-width="1.5"/><path d="M7 1a6 6 0 0 1 0 12z" fill="var(--ink)"/></svg>',
-    no: '<svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="none" stroke="var(--ink-2)" stroke-width="1.5"/></svg>',
-    unk: '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1 13 13H1z" fill="none" stroke="var(--warn)" stroke-width="1.5"/></svg>',
-  };
   const closed = D.goals.filter((g) => g.done === g.of).length;
-  const items = D.goals.map((g) => {
-    const state = g.done === null ? 'unk' : g.done === g.of ? 'ok' : g.done > 0 ? 'part' : 'no';
-    const value = g.done === null ? 'non misurato' : g.of === 1 ? '' : `${g.done} di ${g.of}`;
-    return `<li>${icon[state]}<span class="${state === 'ok' ? 'done' : ''}">${esc(g.label)}</span><span class="n">${value}</span></li>`;
-  }).join('');
-  return `<section><h2>Da fare <small>${closed} di ${D.goals.length} chiusi</small></h2><ul class="todo">${items}</ul></section>`;
+  const rows = D.goals.map((g) => {
+    const box = g.done === null ? span('w', '[?]') : g.done === g.of ? span('g', '[x]') : g.done > 0 ? span('g', '[~]') : dim('[ ]');
+    const note = g.done === null ? 'n/d' : g.of === 1 ? '' : `${g.done}/${g.of}`;
+    return `  ${box} ${R(g.label.toLowerCase(), 28)}${dim(note)}`;
+  });
+  return `<pre>da fare ${dim(`${closed} di ${D.goals.length}`)}\n${rows.join('\n')}</pre>`;
 }
 
-// ---------- Calendario
-function ground() {
-  if (!D.calendar) return '<p class="warn pad">Calendario non misurato: controlla il login di <code>gh</code> e ripeti la raccolta.</p>';
+function calendar() {
+  if (!D.calendar) return `<section><pre>contributi\n  ${span('w', '! n/d: controlla il login di gh e ripeti la raccolta')}</pre></section>`;
   const values = D.calendar.flat().map(([, n]) => n).filter((n) => n > 0).sort((a, b) => a - b);
   const q = (p) => values[Math.floor((values.length - 1) * p)] ?? 0;
   const [a, b, c] = [q(0.25), q(0.5), q(0.75)];
-  const level = (n) => (n === 0 ? 0 : n <= a ? 1 : n <= b ? 2 : n <= c ? 3 : 4);
-  const weeks = D.calendar.map((w) => `<div class="week">${w.map(([d, n]) =>
-    `<div class="cell" data-l="${level(n)}" data-tip="${esc(dayLabel(d, { day: 'numeric', month: 'long', year: 'numeric' }))}: ${n} ${n === 1 ? 'contributo' : 'contributi'}"></div>`).join('')}</div>`).join('');
-  const first = D.calendar[0][0][0];
-  const summary = `${num(D.profile?.contributions)} contributi dal ${dayLabel(first, { day: 'numeric', month: 'long', year: 'numeric' })} a oggi`;
-  return `<figure class="ground">
-    <figcaption class="pad"><span>${esc(summary)}</span>
-      <span class="scale" aria-hidden="true">meno&nbsp;<i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i>&nbsp;più</span></figcaption>
-    <div class="cal" role="img" aria-label="${esc(summary)}. Valori per mese in Tutti i dati.">${weeks}</div></figure>`;
+  const glyph = (n) => (n === 0 ? null : n <= a ? '░░' : n <= b ? '▒▒' : n <= c ? '▓▓' : '██');
+  const total = D.calendar.length;
+  const lines = [];
+  for (let day = 0; day < 7; day++) {
+    let line = '';
+    D.calendar.forEach((week, i) => {
+      const cell = week.find(([d]) => new Date(`${d}T12:00:00Z`).getUTCDay() === day);
+      const old = i < total - 22 ? ' old' : '';
+      if (!cell) { line += `<span class="f${old}">  </span>`; return; }
+      const [d, n] = cell;
+      const tip = `${dayLabel(d, { day: 'numeric', month: 'long', year: 'numeric' })}: ${n} ${n === 1 ? 'contributo' : 'contributi'}`;
+      const g = glyph(n);
+      line += `<span class="${g ? 'g' : 'f'}${old}" data-tip="${esc(tip)}">${g ?? '··'}</span>`;
+    });
+    lines.push(line);
+  }
+  const sum = `${val(D.profile?.contributions)} in un anno`;
+  return `<section><pre>contributi ${dim(sum)}  ${dim('meno')} ${span('f', '··')}${span('g', '░░▒▒▓▓██')} ${dim('più')}</pre>
+    <pre class="cal" role="img" aria-label="${esc(`Contributi: ${sum}. Valori per mese in --all.`)}">${lines.join('\n')}</pre></section>`;
 }
 
-// ---------- Tutti i dati
 function allData(dl, tr) {
-  const table = (heads, rows) => `<table><thead><tr>${heads.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
   const months = new Map();
   for (const [d, n] of (D.calendar || []).flat()) months.set(d.slice(0, 7), (months.get(d.slice(0, 7)) || 0) + n);
   const P = D.profile;
-  return `<dialog id="data" aria-labelledby="data-t">
-    <header><h2 id="data-t">Tutti i dati</h2><button class="ghost" id="close">Chiudi</button></header>
-    ${D.errors.length ? `<p class="warn">Non misurato: ${esc(D.errors.join('; '))}.</p>` : ''}
-    ${P ? `<p>${esc(P.bio ?? '')}</p><p>Pin attuali: ${esc((P.pinned || []).join(', '))}.</p>` : ''}
-    <h3>Visite ai repo, 14 giorni</h3>
-    ${table(['Repo', 'Visite'], tr.repos.map((r) => `<tr><td><a href="${profileUrl}/${esc(r.name)}">${esc(r.name)}</a></td><td>${r.views}</td></tr>`))}
-    ${tr.refs.length ? `<p>Arrivano da ${tr.refs.slice(0, 5).map(([r, c]) => `${esc(r)} ${c}`).join(', ')}.</p>` : ''}
-    <h3>Pacchetti npm</h3>
-    ${table(['Pacchetto', 'Versione', 'Fuori release, 30 giorni'], dl.perPkg.map((p) => `<tr><td><a href="https://www.npmjs.com/package/${esc(p.name)}">${esc(p.name.replace('@fracabu/', ''))}</a></td><td>${esc(p.latest ?? '')}</td><td>${p.total30}</td></tr>`))}
-    <p>Circa 10-30 download al mese sono rumore di fondo di npm.</p>
-    <h3>Articoli su dev.to</h3>
-    ${table(['Articolo', 'Reazioni', 'Commenti'], (D.articles || []).map((a) => `<tr><td><a href="${esc(a.url)}">${esc(a.title)}</a></td><td>${a.reactions}</td><td>${a.comments}</td></tr>`))}
-    <h3>Rilevazioni</h3>
-    ${table(['Giorno', 'Follower', 'Stelle'], Object.entries(D.history.snapshots).map(([d, s]) => `<tr><td>${esc(dayLabel(d, { day: 'numeric', month: 'short', year: 'numeric' }))}</td><td>${s.followers ?? ''}</td><td>${s.stars ?? ''}</td></tr>`))}
-    <h3>Download per giorno</h3>
-    ${table(['Giorno', 'Fuori release', 'Totali'], dl.series.map((d) => `<tr><td>${esc(dayLabel(d.day))}${d.rel ? ', release' : ''}</td><td>${d.clean}</td><td>${d.raw}</td></tr>`))}
-    <h3>Contributi per mese</h3>
-    ${table(['Mese', 'Contributi'], [...months].map(([m, n]) => `<tr><td>${esc(dayLabel(`${m}-15`, { month: 'long', year: 'numeric' }))}</td><td>${n}</td></tr>`))}
-    <p>Le soglie dei badge vengono da guide della community: GitHub non le pubblica.</p>
-  </dialog>`;
+  const url = `https://github.com/${encodeURIComponent(D.user)}`;
+  const block = (title, rows) => `<pre>${title}\n${rows.join('\n')}</pre>`;
+  return `<details><summary>$ gh-app status --all</summary>
+    ${D.errors.length ? block(span('w', 'misure fallite'), D.errors.map((e) => `  ${span('w', e)}`)) : ''}
+    ${P ? block('profilo', [`  ${esc(P.bio ?? '')}`, `  ${dim('pin')} ${esc((P.pinned || []).join(', '))}`]) : ''}
+    ${block('visite, 14 gg', tr.repos.map((r) => `  ${link(`${url}/${r.name}`, R(r.name, 28))}${L(r.views, 5)}`))}
+    ${tr.refs.length ? block('provenienza', tr.refs.slice(0, 6).map(([r, c]) => `  ${R(esc(r), 28)}${L(c, 5)}`)) : ''}
+    ${dl.any ? block(`pacchetti npm ${dim('versione, fuori release in 30 gg')}`, dl.perPkg.map((p) => `  ${link(`https://www.npmjs.com/package/${p.name}`, R(p.name.replace('@fracabu/', ''), 26))}${dim(R(p.latest ?? 'n/d', 7))}${L(p.total30, 4)}`)) : ''}
+    ${block('articoli dev.to', (D.articles || []).map((a) => `  ${L(a.reactions, 3)} r ${L(a.comments, 2)} c  <a href="${esc(a.url)}">${esc(a.title)}</a>`))}
+    ${block('rilevazioni', Object.entries(D.history.snapshots).map(([d, s]) => `  ${d}  ${dim('follower')} ${L(val(s.followers), 4)}  ${dim('stelle')} ${L(val(s.stars), 4)}`))}
+    ${block('download per giorno', dl.series.map((d) => `  ${d.day}  ${L(d.clean, 4)} ${dim(`su ${d.raw}`)}${d.rel ? dim('  release') : ''}`))}
+    ${block('contributi per mese', [...months].map(([m, n]) => `  ${m}  ${L(n, 5)}`))}
+    <pre>${dim('# circa 10-30 download al mese sono rumore di fondo di npm\n# soglie dei badge da guide della community: GitHub non le pubblica')}</pre>
+  </details>`;
 }
 
 function render() {
-  const dl = downloadsByDay();
-  const tr = trafficSummary();
-  const v = verdict(dl);
+  const dl = downloads();
+  const tr = traffic();
   const when = new Date(D.generatedAt);
   const stale = (Date.now() - when.getTime()) / 864e5 > 3;
   const stamp = when.toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  const avatar = D.profile?.avatar ? `<img src="${esc(D.profile.avatar)}" alt="">` : '';
   app.innerHTML = `
-    <div class="top pad">
-      <a class="who" href="${profileUrl}">${avatar}${esc(D.user)}</a>
-      <div class="right">
-        <span class="${stale ? 'warn' : ''}">${stale ? 'Dati vecchi, esegui npm run collect. ' : ''}Aggiornato il ${esc(stamp)}</span>
-        <button class="ghost" id="open">Tutti i dati</button>
-      </div>
+    <div class="top"><pre>${span('g', `${D.user}@github`)}:~$ gh-app status</pre><pre class="${stale ? 'w' : 'd'}">${stale ? 'dati vecchi: npm run collect  ' : ''}${esc(stamp)}</pre></div>
+    <section>${statusBlock(dl)}</section>
+    <div class="cols">
+      <div>${audience(tr)}${badges()}</div>
+      <div>${npm(dl)}${todo()}</div>
     </div>
-    <div class="hero pad">
-      <h1>${esc(v.title)}.</h1>
-      <p>${esc(v.line)}${D.errors.length ? ` <span class="warn">${D.errors.length === 1 ? '1 misura fallita' : `${D.errors.length} misure fallite`}, dettagli in Tutti i dati.</span>` : ''}</p>
-    </div>
-    ${badgeRail()}
-    <div class="lower pad">${numbers(dl, tr)}${chart(dl)}${todo()}</div>
-    ${ground()}
-    ${allData(dl, tr)}`;
-
-  const dialog = document.getElementById('data');
-  document.getElementById('open').addEventListener('click', () => dialog.showModal());
-  document.getElementById('close').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+    ${calendar()}
+    ${allData(dl, tr)}
+    <pre style="margin-top:1em">${span('g', '$')} <span class="cursor"></span></pre>`;
 
   const tip = document.getElementById('tip');
   const show = (el) => {
@@ -262,7 +239,7 @@ function render() {
     const r = el.getBoundingClientRect();
     const w = tip.offsetWidth;
     tip.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
-    tip.style.top = `${Math.max(8, r.top - tip.offsetHeight - 6)}px`;
+    tip.style.top = `${Math.max(8, r.top - tip.offsetHeight - 4)}px`;
   };
   const hide = () => { tip.style.display = 'none'; };
   app.addEventListener('mouseover', (e) => { const el = e.target.closest('[data-tip]'); if (el) show(el); else hide(); });
