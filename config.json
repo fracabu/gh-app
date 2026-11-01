@@ -1,0 +1,23 @@
+{
+  "user": "fracabu",
+  "baselineDay": "2026-10-28",
+  "seedSnapshots": {
+    "2026-10-28": { "followers": 12, "stars": 93, "forks": 10, "publicRepos": 164 },
+    "2026-10-30": { "followers": 13, "stars": 94, "forks": null, "publicRepos": null }
+  },
+  "packages": [
+    { "npm": "fastify-rfc9457", "repo": "fastify-rfc9457" },
+    { "npm": "fastify-webhook-verify", "repo": "fastify-webhook-verify" },
+    { "npm": "@fracabu/fastify-api-key", "repo": "fastify-api-key" },
+    { "npm": "node-test-expect", "repo": "node-test-expect" },
+    { "npm": "@fracabu/env-checkup", "repo": "env-checkup" },
+    { "npm": "fastify-cache-control", "repo": "fastify-cache-control" },
+    { "npm": "fastify-i18n-plugin", "repo": "fastify-i18n-plugin" }
+  ],
+  "nichePlugins": ["fastify-rfc9457", "fastify-webhook-verify", "fastify-api-key"],
+  "trafficRepos": [
+    "kie-ai-app", "claude-kdp-agents", "readme-to-video", "tube-forge-agents-team",
+    "Agent-PayMind", "fastify-plugins-demo", "fastify-rfc9457", "fastify-api-key",
+    "fastify-webhook-verify", "node-test-expect"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "name": "gh-app",
+  "private": true,
+  "type": "module",
+  "description": "Una schermata con tutte le misure del profilo GitHub di fracabu",
+  "scripts": {
+    "collect": "node scripts/collect.mjs"
+  }
+}

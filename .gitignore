@@ -1,0 +1,6 @@
+# I clone dei singoli repo hanno ciascuno il proprio remoto
+/fastify-api-key/
+/fastify-webhook-verify/
+/node-test-expect/
+/fracabu/
+node_modules/

@@ -1,0 +1,34 @@
+name: Raccolta metriche
+
+# GitHub tiene il traffico solo 14 giorni: senza una raccolta regolare lo storico si perde.
+on:
+  schedule:
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Raccogli
+        env:
+          GH_TOKEN: ${{ secrets.METRICS_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::Manca il secret METRICS_TOKEN: raccolta saltata."
+            exit 0
+          fi
+          node scripts/collect.mjs
+      - name: Salva
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || { git commit -m "Metriche $(date -u +%F)" && git push; }
